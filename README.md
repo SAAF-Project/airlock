@@ -92,6 +92,7 @@ for inspection; remove it yourself when no longer needed.
 - About 30 of today's 61 findings are design flaws no static check can see (approvals from the request body, ungrounded quotes). SAAF Guard's build rules cover those during design.
 - A local hook can be skipped with `git commit --no-verify`. Keep the CI check as the backstop.
 - Python and JavaScript focused.
+- Selected text files that are missing, unreadable, invalid UTF-8, symlinked or over 2 MB stop the scan with exit 2 before a score/report is produced for that repository. An empty selected scope is not assessed. If any requested repository is incomplete, no new JSON/CSV export is written; old output files remain unchanged and are not a new result. Existing binary/build exclusions remain outside scope. Sources are read once per scan, but this is not a concurrent-filesystem snapshot; inspect a stable checkout. A failed index/blob read refuses the commit rather than treating the content as empty.
 
 ## Credits
 
@@ -107,3 +108,5 @@ from optional integration dependencies. Historical challenge counts above are a
 
 Operational owner acceptance and licensing remain unresolved: this revision has
 no LICENSE file. A successful test or self-scan assigns neither rights nor an owner.
+
+Security reporting follows the [central organization policy](https://github.com/SAAF-Project/.github/blob/main/SECURITY.md).

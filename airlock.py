@@ -8,6 +8,7 @@ Usage:
 Stdlib only. Runs offline. Secret values are always masked in output.
 """
 import argparse, ast, csv, hashlib, json, math, os, re, subprocess, sys
+from pathlib import Path
 
 SEV_ORDER = ["Informational", "Low", "Medium", "High", "Critical"]
 SEV_PENALTY = {"Critical": 30, "High": 15, "Medium": 6, "Low": 2, "Informational": 0}
@@ -252,7 +253,9 @@ def git(repo, *args, check=False):
     """Run git in repo. With check=True a git failure raises ScanError instead of looking like 'nothing found'."""
     try:
         r = subprocess.run(["git", "-c", "core.quotePath=false", "-C", repo, *args],
-                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+                           capture_output=True, text=True, encoding="utf-8", errors="strict")
+    except UnicodeError as e:
+        raise ScanError("Git output is not valid UTF-8; not assessed") from e
     except OSError as e:
         raise ScanError(f"could not run git: {e}")
     if check and r.returncode != 0:
@@ -266,6 +269,23 @@ def repo_name(repo):
 
 def skip(path):
     return path.startswith(SKIP_DIRS) or any(f"/{d}" in path for d in SKIP_DIRS) or SKIP_FILES.search(path)
+
+def read_source(repo, filename):
+    """Read a selected text source once; unavailable input cannot become a clean scan."""
+    root = Path(repo).resolve()
+    target = root / filename
+    try:
+        if not target.resolve().is_relative_to(root) or any(
+            p.is_symlink() for p in (target, *target.parents) if p != root and root in p.parents
+        ) or not target.is_file():
+            raise ScanError("Selected source is missing, nonregular or symlinked; not assessed")
+        with target.open('rb') as stream:
+            data = stream.read(2_000_001)
+        if len(data) > 2_000_000:
+            raise ScanError("Selected source exceeds the 2 MB review limit; not assessed")
+        return data.decode('utf-8')
+    except (OSError, UnicodeError) as e:
+        raise ScanError("Selected source cannot be read as UTF-8; not assessed") from e
 
 ENV_FILE = re.compile(r"(^|/)\.env(\.(?!example|sample|template|dist|defaults)[\w.-]+)?$")
 
@@ -292,29 +312,21 @@ def scan_repo(repo, log=print):
 
     # 1. working tree
     log("[1/5] secrets, prompt-injection fences, fail-open verdicts …")
+    sources = {f: read_source(repo, f) for f in files if not skip(f)}
+    if not sources:
+        raise ScanError("No selected text sources; not assessed")
     repo_defended = False
-    for f in files:
+    for f, source in sources.items():
         if re.search(r"(?i)prompt", f) and f.endswith((".md", ".txt", ".yaml", ".yml", ".j2")):
-            try:
-                if FENCE.search(open(os.path.join(repo, f), encoding="utf-8", errors="ignore").read()):
-                    repo_defended = True
-            except OSError:
-                pass
+            if FENCE.search(source):
+                repo_defended = True
     head_secret_vals = set()
-    for f in files:
-        if skip(f): continue
-        p = os.path.join(repo, f)
-        try:
-            if os.path.getsize(p) > 2_000_000: continue
-            with open(p, encoding="utf-8", errors="ignore") as fh:
-                lines = fh.read().splitlines()
-        except (OSError, IsADirectoryError):
-            continue
+    for f, source in sources.items():
+        lines = source.splitlines()
         for rid, title, sev, ln, rec in list(file_checks(f, lines, repo_defended)) + (list(python_code_checks(f, "\n".join(lines))) if f.endswith(".py") else []):
             F.add(("file", rid, f, ln if rid == "fail-open-verdict" else 0), category="AI safety", rule=rid, severity=sev, title=f"{title} in {f}", file=f, line=ln,
                   evidence=(scrub(lines[ln-1]).strip()[:120] if ln else ""), observation=f"{title} ({f}:{ln}).", recommendation=rec)
         for i, line in enumerate(lines, 1):
-            line = line[:5000]
             for rid, rname, val in find_secrets(line):
                 head_secret_vals.add(val)
                 F.add(("sec", rid, val), category="Secrets", rule=rid, severity="Critical",
@@ -337,14 +349,14 @@ def scan_repo(repo, log=print):
             F.add(("env", f), category="Secrets", rule="env-committed", severity="High", title=f".env file committed: {f}", file=f, line=None,
                   evidence=f, observation=f"{f} is tracked in git. Environment files usually hold API keys.",
                   recommendation="git rm --cached the file, add .env to .gitignore, rotate any keys it held.")
-    hist_env = set(x for x in git(repo, "log", "--all", "--diff-filter=A", "--name-only", "--pretty=format:").splitlines() if x and ENV_FILE.search(x))
+    hist_env = set(x for x in git(repo, "log", "--all", "--diff-filter=A", "--name-only", "--pretty=format:", check=True).splitlines() if x and ENV_FILE.search(x))
     for f in hist_env - set(files):
         F.add(("envh", f), category="Secrets", rule="env-in-history", severity="High", title=f".env file deleted but still in git history: {f}", file=f, line=None,
               evidence=f, observation=f"{f} was committed in the past and removed, but it is still readable in git history.",
               recommendation="Rotate any keys it held; rewrite history (git filter-repo) only with maintainer approval.")
     gi = ""
     if os.path.exists(os.path.join(repo, ".gitignore")):
-        gi = open(os.path.join(repo, ".gitignore"), encoding="utf-8", errors="ignore").read()
+        gi = sources.get('.gitignore') if '.gitignore' in sources else read_source(repo, '.gitignore')
     if not re.search(r"(^|\n)\s*\*?\.env", gi):
         F.add(("gi",), category="Hygiene", rule="gitignore-env", severity="Low", title=".gitignore does not exclude .env", file=".gitignore", line=None,
               evidence="", observation="No .env rule in .gitignore, so a local .env with keys can be committed by accident.",
@@ -352,7 +364,7 @@ def scan_repo(repo, log=print):
 
     # 3. history
     log("[3/5] secrets in full git history …")
-    out = git(repo, "log", "--all", "-p", "--no-color", "--unified=0", "--pretty=format:@@@C %h %ad", "--date=short", check=True)
+    out = git(repo, "log", "--all", "-p", "--no-ext-diff", "--no-textconv", "--no-color", "--unified=0", "--pretty=format:@@@C %h %ad", "--date=short", check=True)
     commit = date = cur = None
     for line in out.splitlines():
         if line.startswith("@@@C "):
@@ -361,7 +373,7 @@ def scan_repo(repo, log=print):
             cur = line[6:].rstrip("\t") if line.startswith("+++ b/") else None; continue
         if not line.startswith("+") or line.startswith("+++") or not cur or skip(cur):
             continue
-        for rid, rname, val in find_secrets(line[1:5000]):
+        for rid, rname, val in find_secrets(line[1:]):
             if val in head_secret_vals: continue
             F.add(("hist", rid, val), category="Secrets", rule=rid + "-history", severity="High",
                   title=f"{rname} removed but still in git history ({cur})", file=cur, line=None, commit=commit, evidence=mask(val),
@@ -450,7 +462,10 @@ def saaf_guard_staged_hits(sg, files):
     tmp = tempfile.mkdtemp(prefix="airlock-")
     try:
         for f in files:
-            data = subprocess.run(["git", "show", f":{f}"], capture_output=True).stdout
+            result = subprocess.run(["git", "show", f":{f}"], capture_output=True)
+            if result.returncode:
+                raise ScanError("Staged source could not be read for the optional guard; not assessed")
+            data = result.stdout
             dst = os.path.join(tmp, f); os.makedirs(os.path.dirname(dst), exist_ok=True)
             open(dst, "wb").write(data)
         out = []
@@ -473,7 +488,7 @@ def staged():
         return 2
 
 def _staged():
-    diff = git(".", "diff", "--cached", "-U0", "--no-color", check=True)
+    diff = git(".", "diff", "--cached", "-U0", "--no-ext-diff", "--no-textconv", "--no-color", check=True)
     names = [f for f in git(".", "diff", "--cached", "--name-only", "-z", "--diff-filter=A", check=True).split("\0") if f]
     hits, cur, ln = [], None, 0
     for f in names:
@@ -494,12 +509,12 @@ def _staged():
     staged_files = [f for f in git(".", "diff", "--cached", "--name-only", "-z", "--diff-filter=AM", check=True).split("\0") if f]
     for f in staged_files:
         if ENV_EXAMPLE.search(f):
-            content = subprocess.run(["git", "show", f":{f}"], capture_output=True, text=True, errors="replace").stdout.splitlines()
+            content = git(".", "show", f":{f}", check=True).splitlines()
             for ln_, k, v in env_example_hits(f, content):
                 hits.append((f, ln_, "High", f"Real value for {k} in {f} ({mask(v)})", "Use a placeholder (xxxx) in .env.example; keep real values only in .env, which stays out of git."))
     for f in staged_files:
         if f.endswith(".py"):
-            content = subprocess.run(["git", "show", f":{f}"], capture_output=True, text=True, errors="replace").stdout.splitlines()
+            content = git(".", "show", f":{f}", check=True).splitlines()
             for rid, title, sev, ln, rec in list(file_checks(f, content)) + list(python_code_checks(f, "\n".join(content))):
                 if sev in ("High", "Critical"):
                     hits.append((f, ln, sev, title, rec))
@@ -606,6 +621,9 @@ def main():
         for c, v in rep["categories"].items():
             print(f"    {col[v['status']]}●{R} {c:<14} {v['count']}")
         print()
+    if failed:
+        print("No new export written: at least one scan is incomplete. Existing output files remain unchanged.")
+        sys.exit(2)
     if a.json:
         data = [redact(x) for x in reports] if a.redact else reports
         json.dump(data, open(a.json, "w", encoding="utf-8"), indent=2)

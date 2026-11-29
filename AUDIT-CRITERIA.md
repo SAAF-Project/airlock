@@ -13,6 +13,8 @@ A missing, skipped or failing run is not a successful assessment.
 | AL-04 [code] | Refuse missing Git context or invalid Python rather than claim a successful check. | `Scan.test_non_git_directory_is_not_scored`, `Staged.test_outside_a_git_repo_fails_closed`, `SyntaxChecks.test_invalid_python_is_not_assessed` |
 | AL-05 [code] | Preserve existing hooks unless chaining was explicitly requested. | `Install.test_existing_hook_is_not_overwritten`, `test_chain_keeps_existing_hook_and_adds_airlock` |
 | AL-06 [code] | Demo refuses existing directories and verifies four blocked/fixed commit pairs. | `SafeDemo.test_existing_demo_directory_is_untouched`, `test_synthetic_demo_checks_four_blocks_and_fixes` |
+| AL-07 [code] | Missing, unreadable, invalid UTF-8, symlinked, oversized or absent selected text cannot produce a clean score; a failed staged blob read refuses the commit. | `tests/test_incomplete_input.py`, including no report on failure and detection beyond the old line cutoff. Stable checkout required; existing format/build exclusions remain outside scope. |
+| AL-08 [code] | Patch inspection does not invoke repository-configured external diff or text-conversion helpers. | Patch-producing Git commands use `--no-ext-diff --no-textconv`; a synthetic configured converter is active for ordinary Git but is never invoked by scan or staged inspection. This is not an operating-system sandbox. |
 
 Tests build temporary Git repositories with synthetic data. They do not validate
 model accuracy, optional SAAF Guard integration, Windows execution or all possible
