@@ -22,5 +22,21 @@ secret/prompt-injection patterns. A zero-finding self-scan is a heuristic outcom
 not a production-readiness or compliance verdict. Existing scanner exclusions,
 size limits, direct-call matching and hook bypasses require human review.
 
+## Test evidence for AL-05
+
+The offline workflow archives JUnit and a receipt with the tested Git revision,
+workflow attempt and XML checksum. These two named cases jointly cover the
+synthetic hook-preservation and explicit chaining checks for AL-05. Missing or
+skipped cases leave the criterion unassessed. The self-scan findings report has
+its own scope and evidence.
+
+| Criterion | JUnit classname | JUnit name |
+|---|---|---|
+| AL-05 | test_airlock.Install | test_existing_hook_is_not_overwritten |
+| AL-05 | test_airlock.Install | test_chain_keeps_existing_hook_and_adds_airlock |
+
+AI assisted with the test-evidence workflow and mapping in preparation for
+the SAAF symposium on 8 December 2026.
+
 No operational owner or licence has been assigned by this change. No LICENSE
 file exists at this revision; obtain the rights decision before reuse/distribution.
