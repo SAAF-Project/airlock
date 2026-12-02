@@ -4,13 +4,24 @@
 
 Built at the SAAF Security Challenge (Session #10, 10 Nov 2026).
 
-## Why
+## Overview
 
 On 10 Nov 2026 the challenge teams found 61 weaknesses in 29 SAAF repos. [SAAF Guard](https://github.com/SAAF-Project/saaf-guard) turned them into 17 rules that run in CI on every push.
 
 CI runs *after* the push. By then a key is already in the remote history, and on a public repo it has leaked. SAAF Guard's README asks developers to run the check before committing, but nothing enforces it.
 
 When installed, Airlock runs its own rules, plus SAAF Guard's rules when that optional package is available, on the staged files at `git commit`, and refuses the commit on High or Critical findings.
+
+## Input and output
+
+| Command | Input | Output |
+|---|---|---|
+| `staged` | Staged Git changes in the current repository | A commit decision and masked diagnostics. Exit 0 allows the commit, 1 blocks it on findings and 2 means the check could not complete. |
+| `scan` | One or more Git repositories, including the selected source and history | A decision and summary for each completed scan. Optional JSON and CSV carry the findings. Exit 1 reflects the configured `--fail-on` threshold. An incomplete scan exits 2 and leaves existing exports in place. |
+| `install` | A local Git repository and, optionally, `--chain` | A pre-commit hook or a refusal with a reason. Explicit chaining retains the previous hook. |
+
+Airlock's built-in checks run locally. The findings describe the rules that
+ran on the selected Git scope. Review them before using them as audit evidence.
 
 ## What it blocks at commit
 
