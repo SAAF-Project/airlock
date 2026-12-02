@@ -154,6 +154,35 @@ class Install(Repo):
         self.assertEqual(self.airlock("install", ".", "--chain").returncode, 0)  # re-install is safe
         self.assertIn("team-hook-ran", read(os.path.join(os.path.dirname(self.hook()), "pre-commit.pre-airlock")))
 
+    def test_chain_honours_executable_hook_interpreter_and_exit_status(self):
+        self.write(".git/hooks/pre-commit",
+                   "#!/usr/bin/env python3\n"
+                   "from pathlib import Path\n"
+                   "Path('team-hook-ran').touch()\n"
+                   "raise SystemExit(29 if Path('review-pending').is_file() else 0)\n")
+        os.chmod(self.hook(), 0o755)
+        self.assertEqual(self.airlock("install", ".", "--chain").returncode, 0)
+        self.write("README.md", "Synthetic review document\n")
+        self.assertEqual(self.git("add", "README.md").returncode, 0)
+
+        self.write("review-pending", "Synthetic review status\n")
+        previous = subprocess.run([self.hook()], cwd=self.d, env=ENV, capture_output=True, text=True)
+        self.assertEqual(previous.returncode, 29, previous.stdout + previous.stderr)
+        self.assertTrue(os.path.isfile(os.path.join(self.d, "team-hook-ran")))
+        self.assertNotIn("commit clean", previous.stdout + previous.stderr)
+        os.remove(os.path.join(self.d, "team-hook-ran"))
+        blocked = self.git("commit", "-m", "Await review")
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertTrue(os.path.isfile(os.path.join(self.d, "team-hook-ran")))
+        self.assertNotEqual(self.git("rev-parse", "--verify", "HEAD").returncode, 0)
+
+        os.remove(os.path.join(self.d, "team-hook-ran"))
+        os.remove(os.path.join(self.d, "review-pending"))
+        passed = self.git("commit", "-m", "Review complete")
+        self.assertEqual(passed.returncode, 0, passed.stdout + passed.stderr)
+        self.assertTrue(os.path.isfile(os.path.join(self.d, "team-hook-ran")))
+        self.assertIn("commit clean", passed.stdout + passed.stderr)
+
     def test_hook_refuses_the_commit_when_python_is_missing(self):
         self.assertEqual(self.airlock("install", ".").returncode, 0)
         text = read(self.hook())

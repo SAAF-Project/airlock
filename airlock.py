@@ -568,9 +568,21 @@ def install(repo, chain=False):
                 print(f"{RED}{B}Airlock not installed:{R} {PREV_HOOK} already exists in {hooks}. Remove or merge it first."); return 1
             os.replace(hook, prev)
     chained = os.path.exists(prev)
+    chain_script = ""
+    if chained:
+        chain_script = (
+            f'previous="$(dirname "$0")/{PREV_HOOK}"\n'
+            'if [ -f "$previous" ]; then\n'
+            '  if [ -x "$previous" ]; then\n'
+            '    "$previous" "$@" || exit $?\n'
+            '  else\n'
+            '    sh "$previous" "$@" || exit $?\n'
+            '  fi\n'
+            'fi\n'
+        )
     with open(hook, "w", newline="\n") as fh:
         fh.write("#!/bin/sh\n" + HOOK_MARK + "\n"
-                 + (f'd=$(dirname "$0")\nif [ -f "$d/{PREV_HOOK}" ]; then sh "$d/{PREV_HOOK}" "$@" || exit $?; fi\n' if chained else "")
+                 + chain_script
                  + "for p in python python3 py; do\n"
                  f"  if command -v $p >/dev/null 2>&1 && $p -c 'import sys' >/dev/null 2>&1; then exec $p \"{me}\" staged; fi\n"
                  "done\n"

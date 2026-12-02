@@ -35,7 +35,7 @@ Requires Python 3.9+ and Git; CI verifies Python 3.11 and 3.12 on Linux. Standar
 python airlock.py install path/to/your-agent-repo
 ```
 
-If the repo already has a pre-commit hook, Airlock does not overwrite it. Add `--chain` to keep it: your hook runs first, then Airlock.
+Add `--chain` if the repo already has a pre-commit hook. Airlock keeps that hook and runs it first. An executable hook uses its declared interpreter. A regular hook file without execute permission keeps the previous shell fallback. A failed hook stops the commit before Airlock runs.
 
 ```bash
 python airlock.py install path/to/your-agent-repo --chain
