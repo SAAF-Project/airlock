@@ -1,16 +1,6 @@
-This MIT licence covers Mathijs Schouten’s original contributions to the
-software and associated documentation in airlock as present at the revision
-below, to the extent he holds the rights. Other authors retain their rights.
-Existing licences and third-party notices continue to apply.
-
-Source revision: ddfa523a69fc9ec1251f7b029f7d5df3343606fc
-
-Rules and wording taken from SAAF Guard or external sources remain outside
-this grant.
-
 MIT License
 
-Copyright (c) 2026 Mathijs Schouten
+Copyright (c) 2026 Mathijs Schouten (original contributions only, see NOTICE.md)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

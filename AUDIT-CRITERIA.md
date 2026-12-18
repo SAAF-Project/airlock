@@ -38,4 +38,4 @@ its own scope and evidence.
 AI assisted with the test-evidence workflow and mapping in preparation for
 the SAAF symposium on 8 December 2026.
 
-See [LICENSE](LICENSE) for the scope of the MIT grant. Operational ownership and additional rights remain open.
+See [LICENSE](LICENSE) for the MIT terms and [NOTICE.md](NOTICE.md) for their scope. Operational ownership and additional rights remain open.

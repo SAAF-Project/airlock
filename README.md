@@ -117,7 +117,7 @@ synthetic tests. [DEPENDENCIES.md](DEPENDENCIES.md) separates the built-in scann
 from optional integration dependencies. Historical challenge counts above are a
 10 November snapshot, not a current portfolio measurement.
 
-The [MIT licence](LICENSE) covers Mathijs Schouten’s own contributions. Other authors retain their rights.
+SAAF uses the [MIT licence](LICENSE) for its original work. See [coverage and exceptions](NOTICE.md) for the contributions covered here. Other authors retain their rights.
 Operational ownership remains open. A successful test or self-scan assigns neither rights nor an owner.
 
 Security reporting follows the [central organization policy](https://github.com/SAAF-Project/.github/blob/main/SECURITY.md).
